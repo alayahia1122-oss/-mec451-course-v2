@@ -2643,5 +2643,139 @@ ${p.solution}
   updateAdminButtonVisibility();
 })();
 </script>
+    <script>
+(function enableFullCourseDeletor() {
+  function isAdminUser() {
+    return (
+      window.isInstructorLoggedIn === true ||
+      window.isAdmin === true ||
+      localStorage.getItem('mec451_admin_auth') === 'true' ||
+      sessionStorage.getItem('mec451_admin_auth') === 'true'
+    );
+  }
+
+  function refreshUI() {
+    if (typeof renderAnnouncements === 'function') renderAnnouncements();
+    if (typeof renderLecturePills === 'function') renderLecturePills();
+    if (typeof renderActiveLecture === 'function') renderActiveLecture();
+    if (typeof renderWorkedProblems === 'function') renderWorkedProblems();
+    if (typeof applyQuestionFilters === 'function') applyQuestionFilters();
+    if (typeof updateScoreboard === 'function') updateScoreboard();
+  }
+
+  function getGlobalArrayCandidates() {
+    const candidates = [];
+    for (const prop of Object.getOwnPropertyNames(window)) {
+      try {
+        const val = window[prop];
+        if (!Array.isArray(val) || val.length === 0) continue;
+        const n = prop.toLowerCase();
+        if (
+          n.includes('lecture') ||
+          n.includes('announc') ||
+          n.includes('problem') ||
+          n.includes('mcq') ||
+          n.includes('question') ||
+          n.includes('quiz') ||
+          n.includes('course')
+        ) {
+          candidates.push({ name: prop, arr: val });
+        }
+      } catch (e) {}
+    }
+    return candidates;
+  }
+
+  function getLabel(item, idx) {
+    if (!item || typeof item !== 'object') return `Item #${idx + 1}`;
+    return (
+      item.title ||
+      item.name ||
+      item.heading ||
+      item.lectureTitle ||
+      item.question ||
+      item.q ||
+      item.prompt ||
+      item.text ||
+      item.message ||
+      item.body ||
+      `Item #${idx + 1}`
+    ).toString().replace(/<[^>]*>/g, '').slice(0, 75);
+  }
+
+  function deleteGlobalItem(propName, idx) {
+    try {
+      const arr = window[propName];
+      if (!Array.isArray(arr) || idx < 0 || idx >= arr.length) return;
+      arr.splice(idx, 1);
+
+      // لو في مفتاح مطابق في localStorage نحدّثه عشان Firebase يتحدث تلقائيًا
+      const possibleStorageKeys = [
+        `mec451_${propName}`,
+        propName,
+        `mec451_${propName.replace(/s$/i, '')}s`
+      ];
+      for (const k of possibleStorageKeys) {
+        if (localStorage.getItem(k) !== null) {
+          localStorage.setItem(k, JSON.stringify(arr));
+        }
+      }
+
+      refreshUI();
+      renderDeletor();
+    } catch (e) {}
+  }
+
+  function renderDeletor() {
+    let box = document.getElementById('mec451-full-deletor');
+    if (!isAdminUser()) {
+      if (box) box.remove();
+      return;
+    }
+
+    const modal =
+      document.getElementById('admin-modal') ||
+      Array.from(document.querySelectorAll('div')).find(d => d.textContent && d.textContent.includes('Instructor Portal'));
+    const host = modal || document.body;
+
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'mec451-full-deletor';
+      box.style.cssText = 'margin-top:20px;padding:14px;border-radius:14px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:13px;max-height:420px;overflow-y:auto;';
+      host.appendChild(box);
+    }
+
+    const groups = getGlobalArrayCandidates();
+    let html = `<div style="font-weight:700;margin-bottom:10px;color:#fbbf24;">Delete Any Course Content (Existing & Added)</div>`;
+    let countShown = 0;
+
+    groups.forEach(g => {
+      if (!Array.isArray(g.arr) || g.arr.length === 0) return;
+      countShown += g.arr.length;
+      html += `<div style="margin-top:10px;font-weight:700;color:#93c5fd;">${g.name} (${g.arr.length})</div>`;
+      g.arr.forEach((item, idx) => {
+        const label = getLabel(item, idx).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        html += `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;margin-top:6px;border-radius:10px;background:#1e293b;">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${idx + 1}. ${label}</span>
+            <button type="button" onclick="window.__mec451DelGlobal('${g.name.replace(/'/g, "\\'")}', ${idx})" style="background:#dc2626;color:#fff;border:none;border-radius:8px;padding:4px 10px;cursor:pointer;font-weight:600;flex-shrink:0;">Delete</button>
+          </div>
+        `;
+      });
+    });
+
+    if (countShown === 0) {
+      html += `<div style="color:#94a3b8;">No items detected in memory yet.</div>`;
+    }
+
+    box.innerHTML = html;
+  }
+
+  window.__mec451DelGlobal = deleteGlobalItem;
+  document.addEventListener('click', () => setTimeout(renderDeletor, 150));
+  setInterval(renderDeletor, 2000);
+  renderDeletor();
+})();
+</script>
 </body>
 </html>
