@@ -2624,124 +2624,149 @@ ${p.solution}
 })();
 </script>
     <script>
-(function bindAdminAnnouncementButton() {
-  function updateAdminButtonVisibility() {
-    const btn = document.getElementById('student-post-announcement-btn');
-    if (!btn) return;
-    const isAdmin =
+<script>
+(function directAdminDeletePanel() {
+  const TARGETS = [
+    { key: 'announcements', label: 'Announcements' },
+    { key: 'lectures', label: 'Lectures' },
+    { key: 'workedProblems', label: 'Worked Problems' },
+    { key: 'allQuestions', label: 'MCQs' }
+  ];
+
+  function isAdminActive() {
+    const modal = document.getElementById('admin-modal');
+    const modalOpen = modal && !modal.classList.contains('hidden');
+    return Boolean(
+      modalOpen ||
       window.isInstructorLoggedIn === true ||
       window.isAdmin === true ||
-      localStorage.getItem('mec451_admin_auth') === 'true' ||
-      sessionStorage.getItem('mec451_admin_auth') === 'true';
-    btn.style.display = isAdmin ? '' : 'none';
-  }
-
-  document.addEventListener('click', function() {
-    setTimeout(updateAdminButtonVisibility, 100);
-  });
-  setInterval(updateAdminButtonVisibility, 1000);
-  updateAdminButtonVisibility();
-})();
-</script>
-    <script>
-(function directAdminDeletePanel() {
-  function findAdminContainer() {
-    const publishBtn = Array.from(document.querySelectorAll('button')).find(
-      b => b.textContent && b.textContent.includes('Publish Lecture')
+      localStorage.getItem('mec451_admin') === '1' ||
+      sessionStorage.getItem('mec451_admin') === '1'
     );
-    if (!publishBtn) return null;
-    let el = publishBtn.parentElement;
-    while (el && el !== document.body) {
-      if (el.scrollHeight > 300 && el.clientWidth > 220) return el;
-      el = el.parentElement;
-    }
-    return publishBtn.parentElement;
   }
 
-  function refreshAll() {
-    ['renderAnnouncements', 'renderLecturePills', 'renderActiveLecture', 'renderWorkedProblems', 'applyQuestionFilters', 'updateScoreboard'].forEach(fn => {
-      if (typeof window[fn] === 'function') {
-        try { window[fn](); } catch (e) {}
+  function getArrayRef(name) {
+    try {
+      if (Array.isArray(window[name])) return window[name];
+    } catch (e) {}
+    try {
+      const ref = Function('"use strict"; return (typeof ' + name + ' !== "undefined") ? ' + name + ' : null;')();
+      if (Array.isArray(ref)) return ref;
+    } catch (e) {}
+    return null;
+  }
+
+  function getItemTitle(item, idx, label) {
+    if (!item || typeof item !== 'object') return label + ' #' + (idx + 1);
+    return (
+      item.title ||
+      item.lectureTitle ||
+      item.name ||
+      item.question ||
+      item.q ||
+      item.text ||
+      item.message ||
+      item.heading ||
+      (label + ' #' + (idx + 1))
+    );
+  }
+
+  function syncAfterDelete(key, arr) {
+    try {
+      if (typeof syncStorage === 'function') syncStorage(key, arr);
+    } catch (e) {}
+    try {
+      if (typeof saveToCloud === 'function') saveToCloud();
+      else if (typeof pushToCloud === 'function') pushToCloud();
+    } catch (e) {}
+    try {
+      const dbUrl = 'https://mec451-course-default-rtdb.firebaseio.com';
+      fetch(dbUrl + '/' + key + '.json', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(arr)
+      }).catch(function () {});
+    } catch (e) {}
+    try {
+      if (typeof renderAnnouncements === 'function') renderAnnouncements();
+      if (typeof renderLecturePills === 'function') renderLecturePills();
+      if (typeof renderActiveLecture === 'function') renderActiveLecture();
+      if (typeof renderWorkedProblems === 'function') renderWorkedProblems();
+      if (typeof applyQuestionFilters === 'function') applyQuestionFilters();
+      if (typeof updateScoreboard === 'function') updateScoreboard();
+      if (typeof openAdminModal === 'function') {
+        const lCount = document.getElementById('stat-lectures-count');
+        const qCount = document.getElementById('stat-mcqs-count');
+        const lecArr = getArrayRef('lectures');
+        const qArr = getArrayRef('allQuestions');
+        if (lCount && lecArr) lCount.textContent = lecArr.length;
+        if (qCount && qArr) qCount.textContent = qArr.length;
       }
-    });
-  }
-
-  function getItemText(item, i) {
-    if (!item || typeof item !== 'object') return `Item #${i + 1}`;
-    const raw = item.title || item.name || item.heading || item.lectureTitle || item.question || item.q || item.text || item.message || item.body || `Item #${i + 1}`;
-    return String(raw).replace(/<[^>]*>/g, '').slice(0, 70);
-  }
-
-  function syncStorage(key, arr) {
-    localStorage.setItem(key, JSON.stringify(arr));
+    } catch (e) {}
   }
 
   function buildPanel() {
-    const container = findAdminContainer();
-    const oldPanel = document.getElementById('mec451-direct-delete-panel');
-    if (!container) {
-      if (oldPanel) oldPanel.remove();
+    let panel = document.getElementById('direct-admin-delete-panel');
+    if (!isAdminActive()) {
+      if (panel) panel.remove();
       return;
     }
 
-    let panel = oldPanel;
+    const modal = document.getElementById('admin-modal');
+    const host = (modal && modal.querySelector('.p-4, .p-5, .p-6, .space-y-4, .overflow-y-auto')) || modal || document.body;
+
     if (!panel) {
       panel = document.createElement('div');
-      panel.id = 'mec451-direct-delete-panel';
-      panel.style.cssText = 'margin-top:18px;padding:12px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1px solid #334155;font-size:12px;';
-      container.appendChild(panel);
+      panel.id = 'direct-admin-delete-panel';
+      panel.style.cssText = 'margin-top:16px;padding:14px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1px solid #334155;';
+      host.appendChild(panel);
     }
 
-    const arrays = [];
-    for (const key of Object.getOwnPropertyNames(window)) {
-      try {
-        const val = window[key];
-        if (Array.isArray(val) && val.length > 0 && /lecture|announc|problem|mcq|question|quiz/i.test(key)) {
-          arrays.push({ key, arr: val });
-        }
-      } catch (e) {}
-    }
+    let html = '<div style="font-weight:700;font-size:15px;margin-bottom:10px;color:#fbbf24;">Delete Any Content (Lectures, Problems, MCQs, Announcements)</div>';
+    let totalCount = 0;
 
-    let html = `<div style="font-weight:700;color:#fbbf24;margin-bottom:8px;">Delete Any Content (Lectures, Problems, MCQs, Announcements)</div>`;
-    let total = 0;
-
-    arrays.forEach(({ key, arr }) => {
-      total += arr.length;
-      html += `<div style="margin-top:8px;font-weight:700;color:#93c5fd;">${key} (${arr.length})</div>`;
-      arr.forEach((item, idx) => {
-        const txt = getItemText(item, idx).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        html += `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;margin-top:5px;border-radius:8px;background:#1e293b;">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${idx + 1}. ${txt}</span>
-            <button type="button" data-del-key="${key}" data-del-idx="${idx}" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:3px 9px;font-weight:700;cursor:pointer;flex-shrink:0;">Delete</button>
-          </div>
-        `;
+    TARGETS.forEach(function (t) {
+      const arr = getArrayRef(t.key);
+      if (!arr || !arr.length) return;
+      totalCount += arr.length;
+      html += '<div style="margin-top:10px;margin-bottom:6px;font-weight:700;font-size:13px;color:#38bdf8;">' + t.label + ' (' + arr.length + ')</div>';
+      arr.forEach(function (item, idx) {
+        const rawTitle = String(getItemTitle(item, idx, t.label)).replace(/<[^>]*>/g, '').trim();
+        const safeTitle = (rawTitle || (t.label + ' #' + (idx + 1))).slice(0, 70).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;margin-bottom:6px;border-radius:8px;background:#1e293b;font-size:12px;">' +
+          '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (idx + 1) + '. ' + safeTitle + '</span>' +
+          '<button type="button" data-del-key="' + t.key + '" data-del-idx="' + idx + '" style="flex-shrink:0;padding:4px 10px;border:none;border-radius:6px;background:#ef4444;color:#fff;font-weight:700;cursor:pointer;">Delete</button>' +
+          '</div>';
       });
     });
 
-    if (total === 0) {
-      html += `<div style="color:#94a3b8;">No items found in current session.</div>`;
+    if (totalCount === 0) {
+      html += '<div style="color:#94a3b8;font-size:12px;">No items found in current session.</div>';
     }
 
     panel.innerHTML = html;
-    panel.querySelectorAll('button[data-del-key]').forEach(btn => {
-      btn.onclick = function() {
-        const k = btn.getAttribute('data-del-key');
+    panel.querySelectorAll('button[data-del-key]').forEach(function (btn) {
+      btn.onclick = function () {
+        const key = btn.getAttribute('data-del-key');
         const idx = Number(btn.getAttribute('data-del-idx'));
-        if (Array.isArray(window[k]) && window[k][idx] !== undefined) {
-          window[k].splice(idx, 1);
-          const lsKey = localStorage.getItem(`mec451_${k}`) !== null ? `mec451_${k}` : (localStorage.getItem(k) !== null ? k : `mec451_${k}`);
-          syncStorage(lsKey, window[k]);
-          refreshAll();
-          buildPanel();
-        }
+        const arr = getArrayRef(key);
+        if (!Array.isArray(arr) || idx < 0 || idx >= arr.length) return;
+        arr.splice(idx, 1);
+        syncAfterDelete(key, arr);
+        buildPanel();
       };
     });
   }
 
-  setInterval(buildPanel, 700);
-  document.addEventListener('click', () => setTimeout(buildPanel, 150));
+  setInterval(buildPanel, 800);
+  document.addEventListener('click', function () {
+    setTimeout(buildPanel, 150);
+  });
 })();
 </script>
 </body>
-</html>  
+</html>
+
+  
+      
+    
