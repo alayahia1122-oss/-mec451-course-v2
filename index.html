@@ -2777,5 +2777,14 @@ ${p.solution}
   renderDeletor();
 })();
 </script>
+    <script>
+setInterval(function() {
+  const modal = document.getElementById('admin-modal') || document.querySelector('[id*="admin"]');
+  const box = document.getElementById('mec451-full-deletor');
+  if (modal && !modal.classList.contains('hidden') && box) {
+    box.style.display = 'block';
+  }
+}, 500);
+</script>
 </body>
 </html>
