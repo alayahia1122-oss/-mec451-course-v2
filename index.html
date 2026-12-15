@@ -2623,5 +2623,25 @@ ${p.solution}
   setInterval(pullFromCloud, 15000);
 })();
 </script>
+    <script>
+(function bindAdminAnnouncementButton() {
+  function updateAdminButtonVisibility() {
+    const btn = document.getElementById('student-post-announcement-btn');
+    if (!btn) return;
+    const isAdmin =
+      window.isInstructorLoggedIn === true ||
+      window.isAdmin === true ||
+      localStorage.getItem('mec451_admin_auth') === 'true' ||
+      sessionStorage.getItem('mec451_admin_auth') === 'true';
+    btn.style.display = isAdmin ? '' : 'none';
+  }
+
+  document.addEventListener('click', function() {
+    setTimeout(updateAdminButtonVisibility, 100);
+  });
+  setInterval(updateAdminButtonVisibility, 1000);
+  updateAdminButtonVisibility();
+})();
+</script>
 </body>
 </html>
