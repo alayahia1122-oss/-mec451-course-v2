@@ -2474,6 +2474,60 @@ ${p.solution}
             calcSolar();
             calcHotWater();
         })();
-    </script>
+</script>
+    <script>
+(function formatSubscripts() {
+  const skipTags = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'CODE', 'PRE', 'SUB', 'SUP']);
+
+  function processNode(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.nodeValue;
+      if (!text || !text.includes('_')) return;
+
+      // يحوّل رموز مثل P_v و P_g و T_db و T_wb و h_fg إلى رمز + <sub>...</sub>
+      const pattern = /([A-Za-z\u0370-\u03FF\u00B5\u03A9\u03A6\u03C9\u03C6]+)_([A-Za-z0-9]+)/g;
+      if (!pattern.test(text)) return;
+
+      pattern.lastIndex = 0;
+      const frag = document.createDocumentFragment();
+      let lastIndex = 0;
+      let match;
+
+      while ((match = pattern.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+          frag.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+        }
+        frag.appendChild(document.createTextNode(match[1]));
+        const sub = document.createElement('sub');
+        sub.textContent = match[2];
+        frag.appendChild(sub);
+        lastIndex = pattern.lastIndex;
+      }
+
+      if (lastIndex < text.length) {
+        frag.appendChild(document.createTextNode(text.slice(lastIndex)));
+      }
+
+      node.parentNode.replaceChild(frag, node);
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      if (skipTags.has(node.tagName)) return;
+      Array.from(node.childNodes).forEach(processNode);
+    }
+  }
+
+  function runSubscriptPass() {
+    processNode(document.body);
+  }
+
+  runSubscriptPass();
+  setTimeout(runSubscriptPass, 300);
+
+  const observer = new MutationObserver(() => {
+    clearTimeout(observer._t);
+    observer._t = setTimeout(runSubscriptPass, 80);
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>
