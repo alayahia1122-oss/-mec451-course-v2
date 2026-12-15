@@ -2529,5 +2529,99 @@ ${p.solution}
   observer.observe(document.body, { childList: true, subtree: true });
 })();
 </script>
+    <script>
+(function syncCourseDataWithFirebase() {
+  const DB_URL = 'https://mec451-course-default-rtdb.firebaseio.com';
+  const STORAGE_KEYS = [
+    'mec451_announcements',
+    'mec451_lectures',
+    'mec451_problems',
+    'mec451_mcqs',
+    'mec451_custom_mcqs'
+  ];
+
+  async function pullFromCloud() {
+    try {
+      const res = await fetch(`${DB_URL}/courseData.json`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || typeof data !== 'object') return;
+
+      let changed = false;
+      for (const [k, v] of Object.entries(data)) {
+        if (v !== null && v !== undefined) {
+          const serialized = typeof v === 'string' ? v : JSON.stringify(v);
+          if (localStorage.getItem(k) !== serialized) {
+            localStorage.setItem(k, serialized);
+            changed = true;
+          }
+        }
+      }
+
+      if (changed) {
+        if (typeof renderAnnouncements === 'function') renderAnnouncements();
+        if (typeof renderLecturePills === 'function') renderLecturePills();
+        if (typeof renderActiveLecture === 'function') renderActiveLecture();
+        if (typeof renderWorkedProblems === 'function') renderWorkedProblems();
+        if (typeof applyQuestionFilters === 'function') applyQuestionFilters();
+        if (typeof updateScoreboard === 'function') updateScoreboard();
+      }
+    } catch (e) {}
+  }
+
+  async function pushToCloud() {
+    try {
+      const payload = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        if (
+          key.startsWith('mec451_') ||
+          key.toLowerCase().includes('announc') ||
+          key.toLowerCase().includes('lecture') ||
+          key.toLowerCase().includes('problem') ||
+          key.toLowerCase().includes('mcq') ||
+          key.toLowerCase().includes('question')
+        ) {
+          if (!key.toLowerCase().includes('pin') && !key.toLowerCase().includes('auth') && !key.toLowerCase().includes('token')) {
+            payload[key] = localStorage.getItem(key);
+          }
+        }
+      }
+      if (Object.keys(payload).length === 0) return;
+
+      await fetch(`${DB_URL}/courseData.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    } catch (e) {}
+  }
+
+  const origSetItem = localStorage.setItem.bind(localStorage);
+  let pushTimer = null;
+  localStorage.setItem = function(key, value) {
+    origSetItem(key, value);
+    if (
+      key &&
+      (key.startsWith('mec451_') ||
+        key.toLowerCase().includes('announc') ||
+        key.toLowerCase().includes('lecture') ||
+        key.toLowerCase().includes('problem') ||
+        key.toLowerCase().includes('mcq') ||
+        key.toLowerCase().includes('question')) &&
+      !key.toLowerCase().includes('pin') &&
+      !key.toLowerCase().includes('auth') &&
+      !key.toLowerCase().includes('token')
+    ) {
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(pushToCloud, 350);
+    }
+  };
+
+  pullFromCloud();
+  setInterval(pullFromCloud, 15000);
+})();
+</script>
 </body>
 </html>
