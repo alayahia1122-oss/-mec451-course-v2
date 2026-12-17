@@ -2780,11 +2780,22 @@ ${p.solution}
     if (oldEl) oldEl.remove();
   });
 
-  function isAdminVisible() {
+    function isAdminVisible() {
+    const unlockedByPin =
+      window.mec451AdminUnlocked === true ||
+      window.isInstructorLoggedIn === true ||
+      window.isAdmin === true ||
+      localStorage.getItem('mec451_admin_unlocked') === '1' ||
+      sessionStorage.getItem('mec451_admin_unlocked') === '1';
+
+    if (!unlockedByPin) return false;
+
     const modal = document.getElementById('admin-modal');
-    if (modal && !modal.classList.contains('hidden')) return true;
-    return Boolean(window.isInstructorLoggedIn === true || window.isAdmin === true);
+    if (modal && modal.classList.contains('hidden')) return false;
+
+    return true;
   }
+
 
   function getArr(name) {
     if (Array.isArray(window[name])) return window[name];
