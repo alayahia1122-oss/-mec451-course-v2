@@ -2765,136 +2765,143 @@ ${p.solution}
 })();
 </script>
   <script>
-(function simpleAdminDeleteBox() {
+(function fixedAdminDeletePanel() {
+  const DB_URL = 'https://mec451-course-default-rtdb.firebaseio.com';
   const SECTIONS = [
-    { name: 'announcements', title: 'Announcements' },
-    { name: 'lectures', title: 'Lectures' },
-    { name: 'workedProblems', title: 'Worked Problems' },
-    { name: 'allQuestions', title: 'MCQs' }
+    { varName: 'announcements', courseKey: 'mec451_announcements', label: 'Announcements' },
+    { varName: 'lectures', courseKey: 'mec451_lectures', label: 'Lectures' },
+    { varName: 'workedProblems', courseKey: 'mec451_problems', label: 'Worked Problems' },
+    { varName: 'allQuestions', courseKey: 'mec451_mcqs', label: 'MCQs' }
   ];
 
-  function getList(name) {
+  // إزالة أي لوحة قديمة مكررة
+  ['direct-admin-delete-panel', 'simple-admin-delete-box'].forEach(function (id) {
+    const oldEl = document.getElementById(id);
+    if (oldEl) oldEl.remove();
+  });
+
+  function isAdminVisible() {
+    const modal = document.getElementById('admin-modal');
+    if (modal && !modal.classList.contains('hidden')) return true;
+    return Boolean(window.isInstructorLoggedIn === true || window.isAdmin === true);
+  }
+
+  function getArr(name) {
     if (Array.isArray(window[name])) return window[name];
     try {
-      const found = eval('typeof ' + name + ' !== "undefined" ? ' + name + ' : null');
-      if (Array.isArray(found)) return found;
-    } catch (err) {}
+      const ref = Function('"use strict"; return (typeof ' + name + ' !== "undefined") ? ' + name + ' : null;')();
+      if (Array.isArray(ref)) return ref;
+    } catch (e) {}
     return null;
   }
 
-  function getLabel(item, index, fallbackTitle) {
-    if (!item || typeof item !== 'object') return fallbackTitle + ' #' + (index + 1);
-    return (
-      item.title ||
-      item.lectureTitle ||
-      item.name ||
-      item.question ||
-      item.q ||
-      item.text ||
-      item.message ||
-      (fallbackTitle + ' #' + (index + 1))
-    );
+  function getTitle(item, idx, label) {
+    if (!item || typeof item !== 'object') return label + ' #' + (idx + 1);
+    return item.title || item.lectureTitle || item.name || item.question || item.q || item.text || item.message || (label + ' #' + (idx + 1));
   }
 
-  function saveAndRefresh(name, list) {
+  async function persistDelete(sec, arr) {
+    const payload = arr.length ? arr : [];
     try {
-      localStorage.setItem('mec451_' + name, JSON.stringify(list));
-      localStorage.setItem(name, JSON.stringify(list));
-    } catch (err) {}
+      localStorage.setItem(sec.courseKey, JSON.stringify(payload));
+      localStorage.setItem(sec.varName, JSON.stringify(payload));
+      localStorage.setItem('mec451_' + sec.varName, JSON.stringify(payload));
+    } catch (e) {}
 
     if (typeof syncStorage === 'function') {
-      try { syncStorage(name, list); } catch (err) {}
+      try { syncStorage(sec.varName, payload); } catch (e) {}
+      try { syncStorage(sec.courseKey, payload); } catch (e) {}
     }
 
-    fetch('https://mec451-course-default-rtdb.firebaseio.com/' + name + '.json', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(list)
-    }).catch(function () {});
+    // تحديث مسار /courseData ومفاتيح الجذر في Firebase
+    const valueToSave = arr.length ? arr : null;
+    try {
+      await Promise.all([
+        fetch(DB_URL + '/courseData/' + sec.courseKey + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(valueToSave)
+        }),
+        fetch(DB_URL + '/' + sec.varName + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(valueToSave)
+        })
+      ]);
+    } catch (e) {}
 
-    if (typeof renderAnnouncements === 'function') try { renderAnnouncements(); } catch (err) {}
-    if (typeof renderLecturePills === 'function') try { renderLecturePills(); } catch (err) {}
-    if (typeof renderActiveLecture === 'function') try { renderActiveLecture(); } catch (err) {}
-    if (typeof renderWorkedProblems === 'function') try { renderWorkedProblems(); } catch (err) {}
-    if (typeof applyQuestionFilters === 'function') try { applyQuestionFilters(); } catch (err) {}
-    if (typeof updateScoreboard === 'function') try { updateScoreboard(); } catch (err) {}
-  }
+    if (typeof saveToCloud === 'function') {
+      try { saveToCloud(); } catch (e) {}
+    } else if (typeof pushToCloud === 'function') {
+      try { pushToCloud(); } catch (e) {}
+    }
 
-  function isPortalVisible() {
-    const modal = document.getElementById('admin-modal');
-    if (modal && !modal.classList.contains('hidden') && modal.offsetParent !== null) return true;
-    return Array.from(document.querySelectorAll('button')).some(function (btn) {
-      return btn.textContent && btn.textContent.indexOf('Publish Lecture') !== -1 && btn.offsetParent !== null;
+    ['renderAnnouncements', 'renderLecturePills', 'renderActiveLecture', 'renderWorkedProblems', 'applyQuestionFilters', 'updateScoreboard'].forEach(function (fn) {
+      if (typeof window[fn] === 'function') {
+        try { window[fn](); } catch (e) {}
+      }
     });
   }
 
-  function drawBox() {
-    let box = document.getElementById('simple-admin-delete-box');
-    if (!isPortalVisible()) {
-      if (box) box.remove();
+  function renderPanel() {
+    let panel = document.getElementById('mec451-fixed-delete-panel');
+    if (!isAdminVisible()) {
+      if (panel) panel.remove();
       return;
     }
 
     const modal = document.getElementById('admin-modal');
-    const targetArea =
-      (modal && modal.querySelector('.p-4, .p-5, .p-6, .space-y-4, .overflow-y-auto')) ||
-      modal ||
-      document.body;
+    const host = (modal && modal.querySelector('.p-4, .p-5, .p-6, .space-y-4, .overflow-y-auto')) || modal || document.body;
 
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'simple-admin-delete-box';
-      box.style.cssText = 'margin-top:16px;padding:14px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1px solid #334155;';
-      targetArea.appendChild(box);
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'mec451-fixed-delete-panel';
+      panel.style.cssText = 'margin-top:16px;padding:14px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1px solid #334155;';
+      host.appendChild(panel);
     }
 
     let html = '<div style="font-weight:700;font-size:15px;margin-bottom:10px;color:#fbbf24;">Manage & Delete Content</div>';
     let total = 0;
 
     SECTIONS.forEach(function (sec) {
-      const list = getList(sec.name);
-      if (!list || !list.length) return;
-      total += list.length;
-
-      html += '<div style="margin-top:10px;margin-bottom:6px;font-weight:700;font-size:13px;color:#38bdf8;">' +
-        sec.title + ' (' + list.length + ')</div>';
-
-      list.forEach(function (item, idx) {
-        const plain = String(getLabel(item, idx, sec.title)).replace(/<[^>]*>/g, '').trim();
-        const shortText = (plain || (sec.title + ' #' + (idx + 1))).slice(0, 65);
-        const safeText = shortText.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
+      const arr = getArr(sec.varName);
+      if (!arr || !arr.length) return;
+      total += arr.length;
+      html += '<div style="margin-top:10px;margin-bottom:6px;font-weight:700;font-size:13px;color:#38bdf8;">' + sec.label + ' (' + arr.length + ')</div>';
+      arr.forEach(function (item, idx) {
+        const clean = String(getTitle(item, idx, sec.label)).replace(/<[^>]*>/g, '').trim().slice(0, 65);
+        const safe = clean.replace(/</g, '&lt;').replace(/>/g, '&gt;');
         html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;margin-bottom:6px;border-radius:8px;background:#1e293b;font-size:12px;">' +
-          '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (idx + 1) + '. ' + safeText + '</span>' +
-          '<button type="button" data-sec="' + sec.name + '" data-idx="' + idx + '" style="flex-shrink:0;padding:4px 10px;border:none;border-radius:6px;background:#ef4444;color:#fff;font-weight:700;cursor:pointer;">Delete</button>' +
+          '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (idx + 1) + '. ' + safe + '</span>' +
+          '<button type="button" data-sec="' + sec.varName + '" data-idx="' + idx + '" style="flex-shrink:0;padding:4px 10px;border:none;border-radius:6px;background:#ef4444;color:#fff;font-weight:700;cursor:pointer;">Delete</button>' +
           '</div>';
       });
     });
 
     if (total === 0) {
-      html += '<div style="color:#94a3b8;font-size:12px;">No items found right now.</div>';
+      html += '<div style="color:#94a3b8;font-size:12px;">No items available to delete.</div>';
     }
 
-    box.innerHTML = html;
-
-    box.querySelectorAll('button[data-sec]').forEach(function (btn) {
-      btn.onclick = function () {
-        const secName = btn.getAttribute('data-sec');
+    panel.innerHTML = html;
+    panel.querySelectorAll('button[data-sec]').forEach(function (btn) {
+      btn.onclick = async function () {
+        const varName = btn.getAttribute('data-sec');
         const idx = Number(btn.getAttribute('data-idx'));
-        const list = getList(secName);
-        if (!Array.isArray(list) || idx < 0 || idx >= list.length) return;
-        list.splice(idx, 1);
-        saveAndRefresh(secName, list);
-        drawBox();
+        const sec = SECTIONS.find(function (s) { return s.varName === varName; });
+        const arr = getArr(varName);
+        if (!sec || !Array.isArray(arr) || idx < 0 || idx >= arr.length) return;
+        arr.splice(idx, 1);
+        renderPanel();
+        await persistDelete(sec, arr);
       };
     });
   }
 
-  setInterval(drawBox, 800);
+  setInterval(renderPanel, 900);
   document.addEventListener('click', function () {
-    setTimeout(drawBox, 150);
+    setTimeout(renderPanel, 150);
   });
 })();
 </script>
 </body>
-</html> 
+</html>
