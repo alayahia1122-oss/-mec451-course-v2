@@ -2764,7 +2764,7 @@ ${p.solution}
   });
 })();
 </script>
-    <script>
+  <script>
 (function simpleAdminDeleteBox() {
   const SECTIONS = [
     { name: 'announcements', title: 'Announcements' },
@@ -2797,9 +2797,15 @@ ${p.solution}
   }
 
   function saveAndRefresh(name, list) {
+    try {
+      localStorage.setItem('mec451_' + name, JSON.stringify(list));
+      localStorage.setItem(name, JSON.stringify(list));
+    } catch (err) {}
+
     if (typeof syncStorage === 'function') {
       try { syncStorage(name, list); } catch (err) {}
     }
+
     fetch('https://mec451-course-default-rtdb.firebaseio.com/' + name + '.json', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
